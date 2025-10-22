@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Administrador de Tareas</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style> body { background:#f4f6fb; } .card { border-radius:12px; } </style>
+</head>
+<body>
+  <nav class="navbar navbar-light bg-white shadow-sm"><div class="container"><a class="navbar-brand" href="#">Tasks Admin</a></div></nav>
+  <main class="container my-4">
+    <div class="row g-3">
+      <div class="col-md-5">
+        <div class="card p-3">
+          <h5>Crear / Editar tarea</h5>
+          <form id="formTask">
+            <input type="hidden" id="taskId">
+            <div class="mb-2"><input class="form-control" id="title" placeholder="Título" required></div>
+            <div class="mb-2"><textarea class="form-control" id="description" placeholder="Descripción"></textarea></div>
+            <div class="mb-2">
+              <select id="status" class="form-select">
+                <option value="pendiente">pendiente</option>
+                <option value="completada">completada</option>
+              </select>
+            </div>
+            <div class="d-flex gap-2">
+              <button class="btn btn-success" type="submit">Guardar</button>
+              <button class="btn btn-secondary" type="button" id="btnReset">Limpiar</button>
+            </div>
+            <div id="msg" class="mt-2"></div>
+          </form>
+        </div>
+      </div>
+      <div class="col-md-7">
+        <div class="card p-3">
+          <h5>Listado</h5>
+          <table class="table table-sm" id="tbl"><thead><tr><th>ID</th><th>Título</th><th>Estado</th><th>Acciones</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const API_BASE = '/tasks_adminf/public/tasks';
+    const API_KEY = 'changeme';
+
+    const tblBody = document.querySelector('#tbl tbody');
+    const form = document.getElementById('formTask');
+    const msg = document.getElementById('msg');
+
+    async function fetchTasks() {
+      const res = await fetch(API_BASE);
+      if (!res.ok) return showMessage('Error cargando tareas', 'danger');
+      const data = await res.json();
+      tblBody.innerHTML = '';
+      data.forEach(t => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${t.id}</td><td>${t.titulo}</td><td>${t.estado}</td><td><button class="btn btn-sm btn-primary" onclick="startEdit(${t.id})">Editar</button> <button class="btn btn-sm btn-danger" onclick="del(${t.id})">Eliminar</button></td>`;
+        tblBody.appendChild(tr);
+      });
+    }
+
+    function showMessage(text, type='success') {
+      msg.innerHTML = `<div class="alert alert-${type}">${text}</div>`;
+      setTimeout(()=> msg.innerHTML = '', 4000);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('taskId').value;
+      const payload = { titulo: document.getElementById('title').value.trim(), descripcion: document.getElementById('description').value.trim(), estado: document.getElementById('status').value };
+      if (!payload.titulo) return showMessage('El título es requerido', 'danger');
+      const opts = { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + API_KEY }, body: JSON.stringify(payload) };
+      const res = await fetch(id ? `${API_BASE}/${id}` : API_BASE, opts);
+      const j = await res.json().catch(()=>{});
+      if (res.ok) { showMessage(id ? 'Actualizado' : 'Creado'); form.reset(); document.getElementById('taskId').value = ''; fetchTasks(); }
+      else { showMessage(j?.message || JSON.stringify(j?.errors || j) , 'danger'); }
+    });
+
+    document.getElementById('btnReset').addEventListener('click', ()=>{ form.reset(); document.getElementById('taskId').value = ''; });
+
+    async function startEdit(id){
+      const res = await fetch(API_BASE + '/' + id);
+      if (!res.ok) return showMessage('No se encontró la tarea', 'danger');
+      const t = await res.json();
+      document.getElementById('taskId').value = t.id;
+      document.getElementById('title').value = t.titulo;
+      document.getElementById('description').value = t.descripcion || '';
+      document.getElementById('status').value = t.estado;
+    }
+
+    async function del(id){
+      if (!confirm('Eliminar tarea?')) return;
+      const res = await fetch(API_BASE + '/' + id, { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + API_KEY } });
+      if (res.status === 204) fetchTasks();
+      else { const j = await res.json().catch(()=>null); showMessage(j?.error || 'Error al eliminar', 'danger'); }
+    }
+
+    fetchTasks();
+  </script>
+</body>
+</html>
